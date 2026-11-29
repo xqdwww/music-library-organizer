@@ -15,13 +15,16 @@ from .album_prune.service import DEFAULT_USER_AGENT, AlbumPruneService
 from .album_prune.webui import serve as serve_album_review
 from .applier import apply, load_plan
 from .errors import OrganizerError
+from .lrc import convert_lrc_bytes, embed_lrc_file, extract_lrc_file
 from .media import extract_cover
 from .planner import create_plan, scan, write_json
+from .tag_hygiene import apply_tag_hygiene, plan_tag_hygiene, rollback_tag_hygiene
+from .version_compare import compare_candidate_against_library
 
 
 def parser() -> argparse.ArgumentParser:
     value = argparse.ArgumentParser(prog="music-organizer", description="Safely organize a local music library")
-    value.add_argument("--version", action="version", version="music-organizer 0.2.0")
+    value.add_argument("--version", action="version", version="music-organizer 0.3.0")
     commands = value.add_subparsers(dest="command", required=True)
     scan_cmd = commands.add_parser("scan", help="read metadata without changing files")
     scan_cmd.add_argument("root", type=Path)
@@ -41,6 +44,51 @@ def parser() -> argparse.ArgumentParser:
     art_cmd.add_argument("source", type=Path)
     art_cmd.add_argument("--output", type=Path, required=True)
     art_cmd.add_argument("--force", action="store_true")
+
+    tags_cmd = commands.add_parser(
+        "tags", help="preview, apply, or roll back 41-genre canonicalization and rogue-tag purge"
+    )
+    tags_sub = tags_cmd.add_subparsers(dest="tags_command", required=True)
+    tags_plan = tags_sub.add_parser("plan", help="read-only preview of 41-genre and rogue-tag changes")
+    tags_plan.add_argument("root", type=Path)
+    tags_plan.add_argument("--max-genres", type=int, default=3)
+    tags_plan.add_argument("--output", type=Path)
+    tags_plan.add_argument("--force", action="store_true")
+    tags_apply = tags_sub.add_parser("apply", help="dry-run or apply tag hygiene with JSONL rollback journal")
+    tags_apply.add_argument("root", type=Path)
+    tags_apply.add_argument("--journal", type=Path, required=True)
+    tags_apply.add_argument("--max-genres", type=int, default=3)
+    tags_apply.add_argument("--execute", action="store_true")
+    tags_rb = tags_sub.add_parser("rollback", help="revert tag-hygiene edits recorded in a JSONL journal")
+    tags_rb.add_argument("journal", type=Path)
+    tags_rb.add_argument("--execute", action="store_true")
+
+    lrc_cmd = commands.add_parser("lrc", help="reversible LRC normalization, embedding, and extraction")
+    lrc_sub = lrc_cmd.add_subparsers(dest="lrc_command", required=True)
+    lrc_norm = lrc_sub.add_parser("normalize", help="pure UTF-8 LRC normalization and round-trip check")
+    lrc_norm.add_argument("source", type=Path)
+    lrc_norm.add_argument("--output", type=Path)
+    lrc_norm.add_argument("--include-metadata", action="store_true")
+    lrc_norm.add_argument("--force", action="store_true")
+    lrc_embed = lrc_sub.add_parser("embed", help="normalize and embed an LRC file into an audio file")
+    lrc_embed.add_argument("audio", type=Path)
+    lrc_embed.add_argument("lrc", type=Path)
+    lrc_embed.add_argument("--journal", type=Path)
+    lrc_embed.add_argument("--include-metadata", action="store_true")
+    lrc_embed.add_argument("--execute", action="store_true")
+    lrc_extract = lrc_sub.add_parser("extract", help="extract embedded lyrics to a clean UTF-8 .lrc file")
+    lrc_extract.add_argument("audio", type=Path)
+    lrc_extract.add_argument("--output", type=Path, required=True)
+    lrc_extract.add_argument("--force", action="store_true")
+
+    cmp_cmd = commands.add_parser(
+        "compare", help="read-only per-track audio quality and version comparison against a library"
+    )
+    cmp_cmd.add_argument("candidate", type=Path)
+    cmp_cmd.add_argument("library", type=Path)
+    cmp_cmd.add_argument("--tolerance", type=float, default=4.0)
+    cmp_cmd.add_argument("--output", type=Path)
+    cmp_cmd.add_argument("--force", action="store_true")
     prune = commands.add_parser("album-prune", help="review public album ratings and quarantine selected albums")
     prune.add_argument("--config", type=Path)
     prune.add_argument("--state-root", type=Path)
@@ -370,6 +418,59 @@ def main(argv: list[str] | None = None) -> int:
             emit({"status": "planned", "items": len(result["items"]), "output": str(args.output)})
         elif args.command == "apply":
             emit(apply(load_plan(args.plan), args.destination, args.execute, args.cover))
+        elif args.command == "tags":
+            if args.tags_command == "plan":
+                result = plan_tag_hygiene(args.root, max_genres=args.max_genres)
+                if args.output:
+                    write_json(result, args.output, args.force)
+                else:
+                    emit(result)
+            elif args.tags_command == "apply":
+                emit(
+                    apply_tag_hygiene(
+                        args.root,
+                        journal=args.journal,
+                        execute=args.execute,
+                        max_genres=args.max_genres,
+                    )
+                )
+            else:
+                emit(rollback_tag_hygiene(args.journal, execute=args.execute))
+        elif args.command == "lrc":
+            if args.lrc_command == "normalize":
+                src = args.source.expanduser().resolve()
+                if not src.is_file() or src.is_symlink():
+                    raise OrganizerError("LRC input must be a regular local file")
+                conv = convert_lrc_bytes(src.read_bytes(), include_metadata=args.include_metadata)
+                if args.output:
+                    out = args.output.expanduser()
+                    if out.exists() and not args.force:
+                        raise OrganizerError("output exists; use --force to replace it")
+                    out.parent.mkdir(parents=True, exist_ok=True)
+                    out.write_text(conv["lrc_text"], encoding="utf-8", newline="\n")
+                    emit({k: v for k, v in conv.items() if k != "lrc_text"} | {"output": str(out)})
+                else:
+                    emit(conv)
+            elif args.lrc_command == "embed":
+                emit(
+                    embed_lrc_file(
+                        args.audio,
+                        args.lrc,
+                        journal=args.journal,
+                        execute=args.execute,
+                        include_metadata=args.include_metadata,
+                    )
+                )
+            else:
+                emit(extract_lrc_file(args.audio, args.output, force=args.force))
+        elif args.command == "compare":
+            result = compare_candidate_against_library(
+                args.candidate, args.library, duration_tolerance_sec=args.tolerance
+            )
+            if args.output:
+                write_json(result, args.output, args.force)
+            else:
+                emit(result)
         else:
             emit(extract_cover(args.source, args.output, args.force))
         return 0

@@ -1,9 +1,11 @@
 # Changelog
 
-## Unreleased
+## 0.3.0 - 2026-11-29
 
-- Pin GitHub Actions checkout and Python setup steps to verified commits and
-  disable persisted checkout credentials.
+- Add `music-organizer tags` (`plan` / `apply` / `rollback`) for canonical 41-genre normalization (preserving `Singer/Songwriter` and ID3v2.3 `"; "` multi-genre serialization) and rogue-tag purging with SHA-256 verified JSONL rollback.
+- Add `music-organizer lrc` (`normalize` / `embed` / `extract`) providing pure functional, encoding-aware, round-trip reversible LRC conversion and embedded lyrics workflows.
+- Add `music-organizer compare` for strictly read-only per-track audio quality tier and heuristic version comparison against an existing library root.
+- Pin GitHub Actions checkout and Python setup steps to verified commits and add monthly Dependabot maintenance.
 
 ## 0.2.0 - 2026-07-19
 

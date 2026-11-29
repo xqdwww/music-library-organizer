@@ -198,6 +198,41 @@ conversion rule. The grouped score model combines available community, critic, a
 25/30/45 weights after per-source aggregation. An evidence-backed award or historic-recording protection reason
 prevents a low community score from creating a deletion candidate. Missing or failed evidence never creates a score.
 
+## Tag hygiene, reversible LRC lyrics, and read-only version comparison
+
+Three offline, local-only command families complement the plan-first organizer:
+
+### 41-genre canonicalization & rogue-tag purge (`tags`)
+
+Preview canonical 41-genre mapping (preserving `Singer/Songwriter` and ID3v2.3 `"; "` multi-genre serialization) and rogue-tag removal (`style`, `TIT1`, `©grp`, `COMM`, plus non-Classical `WORK`/`PART` frames), apply with an append-only SHA-256 JSONL rollback journal, and revert at any time:
+
+```console
+music-organizer tags plan ~/Music/Library --output tag-plan.json
+music-organizer tags apply ~/Music/Library --journal ops_journal.jsonl
+music-organizer tags apply ~/Music/Library --journal ops_journal.jsonl --execute
+music-organizer tags rollback ops_journal.jsonl --execute
+```
+
+### Pure functional reversible LRC conversion (`lrc`)
+
+Detect UTF-8 / UTF-16 / GB18030 encoding, normalize `[mm:ss.xx]` timestamps and `[offset:]`, pair bilingual lines cleanly with exact round-trip verification, and embed or extract lyrics on FLAC, MP3, M4A, and DSF files:
+
+```console
+music-organizer lrc normalize track.lrc --output normalized.lrc
+music-organizer lrc embed track.flac normalized.lrc --journal ops_journal.jsonl --execute
+music-organizer lrc extract track.flac --output extracted.lrc
+```
+
+### Read-only per-track quality & version comparison (`compare`)
+
+Compare a candidate album folder against an existing library root without modifying any file. Reports per-track codec, lossless/lossy tier, duration delta, and heuristic classification (`same_recording_candidate`, `lossless_upgrade_candidate`, `possible_different_version`, `missing_in_library`) with an explicit boundary note that metadata/duration matching cannot cryptographically prove identical masters:
+
+```console
+music-organizer compare ~/Music/CandidateAlbum ~/Music/Library --output compare.json
+```
+
+> Companion Roon playback & OLED display project: [xqdwww/roon-companion](https://github.com/xqdwww/roon-companion).
+
 ## Exit codes
 
 - `0`: success, including a successful dry run
