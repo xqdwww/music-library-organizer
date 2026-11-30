@@ -1,6 +1,12 @@
 # Music Library Organizer
 
-A plan-first tool for organizing music files you own or are authorized to manage. It reads local metadata, creates a reviewable deterministic organization plan, and can build a separate public-rating review for already organized albums.
+[English](README.md) · [简体中文](README.zh-CN.md) · [v1.0.0 release](https://github.com/xqdwww/music-library-organizer/releases/tag/v1.0.0)
+
+Build a copy plan before reorganizing a local music collection. Preview destination paths, review album candidates in a browser, and restore tag or lyric edits from their journal and original-file backups.
+
+![Local album review showing candidate groups and a synthetic library](docs/screenshots/album-review.png)
+
+The screenshot uses fictional albums and sample ratings.
 
 This project does **not** download media or artwork, decrypt media, log in to personal music-library accounts, call private platform APIs, bypass DRM, manage subscriptions, or scrape playlists. Optional album-review commands query documented public metadata and award sources; they never request media URLs. The original organization workflow never deletes or moves source files. The album-pruning workflow can only move explicitly selected albums into a configured quarantine after a hashed preview and a second confirmation. It never treats that first action as permanent deletion.
 
@@ -34,6 +40,8 @@ Review the generated plan before applying it. Keep an independent backup: softwa
 - [Mutagen](https://mutagen.readthedocs.io/) (installed automatically)
 
 ```console
+git clone --branch v1.0.0 https://github.com/xqdwww/music-library-organizer.git
+cd music-library-organizer
 python3 -m venv .venv
 . .venv/bin/activate
 python -m pip install .
@@ -200,6 +208,8 @@ prevents a low community score from creating a deletion candidate. Missing or fa
 
 ## Tag hygiene, reversible LRC lyrics, and read-only version comparison
 
+Tag edits and lyric embedding preserve an exact copy of the original audio in the journal’s adjacent `.preimages` directory before publishing a change. Identical original files share one backup. Keep this directory alongside the journal and allow space for the originals. Lyric embedding defaults to `.music-lyrics-journal.jsonl` beside the audio. Use `music-organizer tags rollback JOURNAL --execute` to restore recorded changes.
+
 Three offline, local-only command families complement the plan-first organizer:
 
 ### 41-genre canonicalization & rogue-tag purge (`tags`)
@@ -251,7 +261,7 @@ music-organizer compare ~/Music/CandidateAlbum ~/Music/Library --output compare.
 Tests create short synthetic silent media at runtime with FFmpeg. No music fixtures are stored in this repository.
 
 ```console
-python -m unittest discover -s tests -v
+python -m pytest -q
 ruff check .
 python -m build
 ```

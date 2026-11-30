@@ -21,8 +21,8 @@ from mutagen.flac import FLAC
 from mutagen.id3 import ID3, USLT, ID3NoHeaderError
 from mutagen.mp4 import MP4
 
+from .audio_transaction import publish_edit
 from .errors import OrganizerError
-from .media import sha256
 
 _TS_RE = re.compile(r"\[(\d{1,2}):(\d{2})(?:\.(\d{1,3}))?\]")
 _META_RE = re.compile(r"^\[([a-zA-Z]{2,8}):(.*)\]$")
@@ -214,16 +214,16 @@ def read_embedded_lyrics(audio_path: Path) -> str:
         return str(vals[0]) if vals else ""
     if ext == ".dsf":
         tags = DSF(path).tags
-        if not tags:
+    else:
+        try:
+            tags = ID3(path)
+        except ID3NoHeaderError:
             return ""
-        uslts = tags.getall("USLT")
-        return str(uslts[0].text) if uslts else ""
-    try:
-        tags = ID3(path)
-    except ID3NoHeaderError:
+    if not tags:
         return ""
     uslts = tags.getall("USLT")
-    return str(uslts[0].text) if uslts else ""
+    primary = tags.get("USLT::eng")
+    return str(primary.text) if primary is not None else (str(uslts[0].text) if uslts else "")
 
 
 def _write_embedded_lyrics(audio_path: Path, lyrics_text: str) -> None:
@@ -250,7 +250,7 @@ def _write_embedded_lyrics(audio_path: Path, lyrics_text: str) -> None:
         dsf = DSF(audio_path)
         if dsf.tags is None:
             dsf.add_tags()
-        dsf.tags.delall("USLT")
+        dsf.tags.pop("USLT::eng", None)
         if lyrics_text:
             dsf.tags.add(USLT(encoding=3, lang="eng", desc="", text=lyrics_text))
         dsf.save()
@@ -259,7 +259,7 @@ def _write_embedded_lyrics(audio_path: Path, lyrics_text: str) -> None:
         tags = ID3(audio_path)
     except ID3NoHeaderError:
         tags = ID3()
-    tags.delall("USLT")
+    tags.pop("USLT::eng", None)
     if lyrics_text:
         tags.add(USLT(encoding=3, lang="eng", desc="", text=lyrics_text))
     tags.save(audio_path, v2_version=3)
@@ -295,27 +295,27 @@ def embed_lrc_file(
     if not execute:
         return result
 
-    before_hash = sha256(audio)
-    _write_embedded_lyrics(audio, conv["lrc_text"])
-    after_hash = sha256(audio)
-    if journal is not None:
-        jpath = journal.expanduser().resolve()
-        if jpath.exists() and jpath.is_symlink():
-            raise OrganizerError("journal path must not be a symlink")
-        jpath.parent.mkdir(parents=True, exist_ok=True)
-        entry = {
+    jpath = journal.expanduser().absolute() if journal is not None else audio.parent / ".music-lyrics-journal.jsonl"
+    if jpath.is_symlink():
+        raise OrganizerError("journal path must not be a symlink")
+
+    def edit(copy):
+        previous = read_embedded_lyrics(copy)
+        _write_embedded_lyrics(copy, conv["lrc_text"])
+        return {
             "op": "lrc_embed",
             "ts": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-            "path": str(audio),
-            "before_sha256": before_hash,
-            "after_sha256": after_hash,
-            "before_lyrics": before_lyrics,
+            "before_lyrics": previous,
         }
+
+    def record(entry):
         with jpath.open("a", encoding="utf-8") as fh:
             fh.write(json.dumps(entry, ensure_ascii=False) + "\n")
             fh.flush()
             os.fsync(fh.fileno())
-        result["journal"] = str(jpath)
+
+    publish_edit(audio, edit, jpath, record)
+    result["journal"] = str(jpath)
     return result
 
 

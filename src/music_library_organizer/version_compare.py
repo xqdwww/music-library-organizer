@@ -134,9 +134,13 @@ def inspect_audio_track(path: Path, *, root: Path | None = None) -> dict[str, An
         pass
 
     tier_rank, tier_label = _quality_tier(codec, lossless, bits, sample_rate, bitrate_kbps)
+    readable = duration_sec > 0
+    if not readable:
+        lossless, tier_rank, tier_label = False, 0, "Unreadable"
     rel = str(resolved.relative_to(root.resolve())) if root else resolved.name
     return {
         "rel_path": rel,
+        "readable": readable,
         "title": title,
         "artist": artist,
         "album": album,
@@ -203,6 +207,15 @@ def compare_candidate_against_library(
                 continue
             artist_matched.append(lib)
 
+        if not cand["readable"] or (artist_matched and not any(row["readable"] for row in artist_matched)):
+            counts["needs_inspection"] = counts.get("needs_inspection", 0) + 1
+            results.append({
+                "candidate": cand, "status": "needs_inspection", "matched_library_track": None,
+                "duration_delta_sec": None, "evidence": "Audio duration could not be verified.",
+            })
+            continue
+
+        artist_matched = [row for row in artist_matched if row["readable"]]
         if not artist_matched:
             counts["missing_in_library"] += 1
             results.append(

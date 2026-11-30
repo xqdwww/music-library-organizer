@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.0.0 · 2026-11-30
+
+First stable release of the organizer and local review tools.
+
+- Tag and lyric edits stage changes, save a byte-for-byte original, and record its checksum before replacing audio. Rollback verifies the current file and restores the original bytes.
+- Track comparisons report unreadable files so damaged audio cannot become an upgrade candidate.
+- On first use, the review page explains how to enable a personal policy and keeps existing batch history available. Filters and selection controls appear when candidates exist.
+- Added an illustrated English introduction and a Chinese quick start.
+
 ## 0.3.0 - 2026-11-29
 
 - Add `music-organizer tags` (`plan` / `apply` / `rollback`) for canonical 41-genre normalization (preserving `Singer/Songwriter` and ID3v2.3 `"; "` multi-genre serialization) and rogue-tag purging with SHA-256 verified JSONL rollback.

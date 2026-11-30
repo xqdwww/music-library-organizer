@@ -1,3 +1,3 @@
 """Local-only, plan-first music library organization."""
 
-__version__ = "0.3.0"
+__version__ = "1.0.0"

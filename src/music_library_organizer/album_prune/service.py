@@ -38,6 +38,23 @@ from .store import ReviewStore, now
 DEFAULT_USER_AGENT = "music-library-organizer/0.2 (contact: https://github.com/xqdwww/music-library-organizer)"
 
 
+class PersonalPolicyInactiveError(ValueError):
+    """The read-only personal review view has no enabled policy yet.
+
+    This remains a ``ValueError`` so the CLI keeps its existing exit status and
+    message contract.  The web UI uses the explicit code to render a normal
+    first-use state instead of treating it as a service failure.
+    """
+
+    code = "PERSONAL_POLICY_INACTIVE"
+    status = code
+    title = "尚未启用个人审核策略"
+    guidance = "请先在个人专辑校准页完成一批标注，再用已完成的批次启用策略。"
+
+    def __init__(self) -> None:
+        super().__init__("no active personal pruning policy")
+
+
 class AlbumPruneService:
     def __init__(self, state_root: Path, config: ScoringConfig | None = None):
         self.state_root = state_root.expanduser().resolve()
@@ -337,7 +354,7 @@ class AlbumPruneService:
             if policy is None:
                 active = store.active_personal_policy()
                 if active is None:
-                    raise ValueError("no active personal pruning policy")
+                    raise PersonalPolicyInactiveError()
                 policy = PersonalPruningPolicy.from_dict(active)
             _, review_rows, feedback = self._resolved_calibration_state(
                 store,

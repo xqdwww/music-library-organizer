@@ -1,27 +1,32 @@
 [build-system]
-requires = ["setuptools>=75"]
+requires = ["setuptools>=77.0.3"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "music-library-organizer"
-version = "0.3.0"
-description = "Plan and safely copy a local music library into a deterministic layout"
+version = "1.0.0"
+description = "Organize a local music collection with copy previews, reversible tag and lyric edits, and an album review interface."
 readme = "README.md"
 requires-python = ">=3.11"
 license = "GPL-2.0-or-later"
 authors = [{name = "xqdwww"}]
 dependencies = ["mutagen>=1.47,<2"]
 classifiers = [
-  "Development Status :: 3 - Alpha",
+  "Development Status :: 5 - Production/Stable",
   "Programming Language :: Python :: 3",
   "Topic :: Multimedia :: Sound/Audio",
 ]
+
+[project.urls]
+Repository = "https://github.com/xqdwww/music-library-organizer"
+Releases = "https://github.com/xqdwww/music-library-organizer/releases"
+Issues = "https://github.com/xqdwww/music-library-organizer/issues"
 
 [project.scripts]
 music-organizer = "music_library_organizer.cli:main"
 
 [project.optional-dependencies]
-dev = ["build>=1.2,<2", "ruff>=0.12,<1"]
+dev = ["pytest>=8,<10", "build>=1.2,<2", "ruff>=0.12,<1"]
 
 [tool.setuptools]
 package-dir = {"" = "src"}

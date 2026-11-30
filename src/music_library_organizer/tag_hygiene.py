@@ -21,6 +21,7 @@ from mutagen.flac import FLAC
 from mutagen.id3 import COMM, ID3, TCON, TXXX, ID3NoHeaderError, TextFrame
 from mutagen.mp4 import MP4, MP4FreeForm
 
+from .audio_transaction import publish_edit, restore_entry
 from .errors import OrganizerError
 from .media import sha256
 
@@ -583,23 +584,23 @@ def apply_tag_hygiene(
         if not execute:
             changed_paths.append(rel)
             continue
-        before_hash = sha256(fp)
-        _apply_one(fp, info)
-        after_hash = sha256(fp)
-        _append_journal_entry(
-            journal_path,
-            {
+        def edit(copy):
+            current = inspect_track_tags(copy, max_genres=max_genres)
+            if not current["changed"]:
+                return None
+            _apply_one(copy, current)
+            return {
                 "op": "tag_hygiene",
                 "ts": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-                "path": str(fp),
-                "format": info["format"],
-                "before_sha256": before_hash,
-                "after_sha256": after_hash,
-                "before_genres": info["before_genres"],
-                "after_genres": info["after_genres"],
-                "removed_rogue": info["rogue_snapshot"],
-            },
-        )
+                "format": current["format"],
+                "before_genres": current["before_genres"],
+                "after_genres": current["after_genres"],
+                "removed_rogue": current["rogue_snapshot"],
+            }
+
+        if not publish_edit(fp, edit, journal_path, lambda entry: _append_journal_entry(journal_path, entry)):
+            skipped += 1
+            continue
         changed_paths.append(rel)
 
     return {
@@ -701,20 +702,35 @@ def rollback_tag_hygiene(journal: Path, *, execute: bool = False) -> dict[str, A
         if not clean:
             continue
         obj = json.loads(clean)
-        if isinstance(obj, dict) and obj.get("op") == "tag_hygiene":
+        if isinstance(obj, dict) and (
+            obj.get("op") == "tag_hygiene" or (obj.get("op") == "lrc_embed" and obj.get("backup"))
+        ):
             entries.append(obj)
 
     reverted: list[str] = []
+    projected: dict[Path, str] = {}
     for entry in reversed(entries):
         fp = Path(str(entry["path"]))
         if not fp.is_file() or fp.is_symlink():
             raise OrganizerError(f"journal target missing or symlink: {fp}")
+        if entry.get("backup"):
+            try:
+                if restore_entry(entry, execute, projected.get(fp)):
+                    if not execute:
+                        projected[fp] = entry["before_sha256"]
+                    reverted.append(str(fp))
+            except ValueError as exc:
+                raise OrganizerError(str(exc)) from exc
+            continue
         expected_after = entry.get("after_sha256")
         if expected_after and sha256(fp) != expected_after:
             raise OrganizerError(f"file changed since tag apply; refusing rollback: {fp.name}")
         if execute:
             _restore_one(entry)
         reverted.append(str(fp))
+
+    if execute and entries and not reverted:
+        raise OrganizerError("file changed since tag apply: already restored or edit was never published")
 
     return {
         "status": "rolled-back" if execute else "dry-run",

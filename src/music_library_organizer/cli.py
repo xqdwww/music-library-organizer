@@ -7,6 +7,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from . import __version__
 from .album_prune.calibration import create_read_only_baseline, verify_read_only_baseline
 from .album_prune.calibration_webui import serve_calibration
 from .album_prune.curator_webui import serve_curator
@@ -24,7 +25,7 @@ from .version_compare import compare_candidate_against_library
 
 def parser() -> argparse.ArgumentParser:
     value = argparse.ArgumentParser(prog="music-organizer", description="Safely organize a local music library")
-    value.add_argument("--version", action="version", version="music-organizer 0.3.0")
+    value.add_argument("--version", action="version", version=f"music-organizer {__version__}")
     commands = value.add_subparsers(dest="command", required=True)
     scan_cmd = commands.add_parser("scan", help="read metadata without changing files")
     scan_cmd.add_argument("root", type=Path)
@@ -59,7 +60,7 @@ def parser() -> argparse.ArgumentParser:
     tags_apply.add_argument("--journal", type=Path, required=True)
     tags_apply.add_argument("--max-genres", type=int, default=3)
     tags_apply.add_argument("--execute", action="store_true")
-    tags_rb = tags_sub.add_parser("rollback", help="revert tag-hygiene edits recorded in a JSONL journal")
+    tags_rb = tags_sub.add_parser("rollback", help="revert tag and lyric edits recorded in a JSONL journal")
     tags_rb.add_argument("journal", type=Path)
     tags_rb.add_argument("--execute", action="store_true")
 
@@ -73,7 +74,7 @@ def parser() -> argparse.ArgumentParser:
     lrc_embed = lrc_sub.add_parser("embed", help="normalize and embed an LRC file into an audio file")
     lrc_embed.add_argument("audio", type=Path)
     lrc_embed.add_argument("lrc", type=Path)
-    lrc_embed.add_argument("--journal", type=Path)
+    lrc_embed.add_argument("--journal", type=Path, help="defaults to .music-lyrics-journal.jsonl beside the audio")
     lrc_embed.add_argument("--include-metadata", action="store_true")
     lrc_embed.add_argument("--execute", action="store_true")
     lrc_extract = lrc_sub.add_parser("extract", help="extract embedded lyrics to a clean UTF-8 .lrc file")
